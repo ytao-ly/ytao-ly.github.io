@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Графы в овалах: теория + взвешенный редактор с Дейкстрой</title>
+    <style>
+        * {
+            transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.1s ease;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Quicksand', system-ui, -apple-system, sans-serif;
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            background: var(--bg-body);
+        }
+
+        /* ТЕМЫ */
+        body.light {
+            --bg-body: #f0f4fa;
+            --card-bg: #ffffff;
+            --text-primary: #1e2a3e;
+            --text-secondary: #2c3e50;
+            --border: #cbd5e6;
+            --btn-bg: #eef2f8;
+            --btn-hover: #e2e8f0;
+            --btn-active: #cbd5e1;
+            --accent: #3b82f6;
+            --accent-glow: rgba(59,130,246,0.3);
+            --canvas-bg: #ffffff;
+            --edge-color: #3b6e9e;
+            --vertex-fill: #f8fafc;
+            --vertex-stroke: #1e293b;
+            --vertex-selected: #f97316;
+            --oval-bg: #eef2ff;
+            --explain-bg: #f8fafc;
+            --fact-card-bg: #ffffffcc;
+            --fact-card-border: #cbd5e6;
+            --fact-shadow: 0 8px 20px rgba(0,0,0,0.05);
+        }
+
+        body.dark {
+            --bg-body: #0a0f1c;
+            --card-bg: #1e293b;
+            --text-primary: #f1f5f9;
+            --text-secondary: #cbd5e6;
+            --border: #334155;
+            --btn-bg: #2d3a4e;
+            --btn-hover: #405470;
+            --btn-active: #5b6e8c;
+            --accent: #60a5fa;
+            --accent-glow: rgba(96,165,250,0.3);
+            --canvas-bg: #111827;
+            --edge-color: #7e96b8;
+            --vertex-fill: #1e293b;
+            --vertex-stroke: #e2e8f0;
+            --vertex-selected: #fbbf24;
+            --oval-bg: #2d3a4e;
+            --explain-bg: #1e293b;
+            --fact-card-bg: #2d3a4ecc;
+            --fact-card-border: #475569;
+            --fact-shadow: 0 8px 20px rgba(0,0,0,0.3);
+        }
+
+        body.cute {
+            --bg-body: #fff0f5;
+            --card-bg: #fff8fa;
+            --text-primary: #b13e6b;
+            --text-secondary: #c45a7f;
+            --border: #ffc0d0;
+            --btn-bg: #ffe4ed;
+            --btn-hover: #ffd6e2;
+            --btn-active: #ffbfce;
+            --accent: #ff88aa;
+            --accent-glow: rgba(255,136,170,0.4);
+            --canvas-bg: #fff5f8;
+            --edge-color: #e68aae;
+            --vertex-fill: #ffe2ed;
+            --vertex-stroke: #ff99bb;
+            --vertex-selected: #f5a97f;
+            --oval-bg: #ffe4ed;
+            --explain-bg: #fff0f5;
+            --fact-card-bg: #ffffffcc;
+            --fact-card-border: #ffc0d0;
+            --fact-shadow: 0 8px 20px rgba(255,100,150,0.15);
+        }
+
+        .app-container {
+            max-width: 1400px;
+            width: 100%;
+            background: var(--card-bg);
+            border-radius: 2rem;
+            box-shadow: 0 25px 40px -12px rgba(0,0,0,0.3);
+            overflow: hidden;
+            border: 1px solid var(--border);
+        }
+
+        .theme-bar {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            padding: 12px 24px;
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border);
+        }
+        .theme-btn {
+            background: var(--btn-bg);
+            border: none;
+            padding: 6px 18px;
+            border-radius: 60px;
+            font-weight: 600;
+            cursor: pointer;
+            color: var(--text-primary);
+            font-size: 0.85rem;
+            border: 1px solid var(--border);
+        }
+        .theme-btn:hover { background: var(--btn-hover); transform: scale(0.96);}
+        .theme-btn.active { background: var(--accent); color: white; border-color: var(--accent);}
+
+        .tabs {
+            display: flex;
+            gap: 4px;
+            padding: 0 24px;
+            background: var(--card-bg);
+            border-bottom: 2px solid var(--border);
+        }
+        .tab-btn {
+            background: transparent;
+            border: none;
+            padding: 12px 28px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            color: var(--text-secondary);
+            border-radius: 28px 28px 0 0;
+        }
+        .tab-btn.active {
+            color: var(--accent);
+            border-bottom: 3px solid var(--accent);
+            background: rgba(0,0,0,0.02);
+        }
+
+        .content-pane {
+            padding: 28px;
+        }
+        .tab-content {
+            display: none;
+            animation: fade 0.25s ease;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        @keyframes fade { from { opacity: 0; transform: translateY(5px);} to { opacity: 1; transform: translateY(0);} }
+
+        /* ТЕОРИЯ: ОВАЛЫ И ОБЪЯСНЕНИЯ */
+        .theory-ovals {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 18px;
+            margin-bottom: 30px;
+        }
+        .oval-term {
+            background: var(--oval-bg);
+            border-radius: 80px / 50px;
+            padding: 12px 28px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            text-align: center;
+            cursor: pointer;
+            border: 2px solid var(--accent);
+            transition: 0.15s linear;
+            color: var(--text-primary);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.05);
+            backdrop-filter: blur(2px);
+        }
+        .oval-term:hover {
+            transform: scale(1.02);
+            background: var(--btn-hover);
+            box-shadow: 0 8px 18px var(--accent-glow);
+        }
+        .explanation-card {
+            background: var(--explain-bg);
+            border-radius: 32px;
+            padding: 20px 28px;
+            margin: 20px 0;
+            border-left: 12px solid var(--accent);
+            font-size: 1.05rem;
+            line-height: 1.5;
+            color: var(--text-primary);
+            transition: 0.2s;
+        }
+
+        /* КРУТЫЕ КАРТОЧКИ ФАКТОВ */
+        .facts-cool-section {
+            margin-top: 32px;
+        }
+        .facts-cool-title {
+            font-size: 1.4rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: var(--accent);
+            border-bottom: 2px dashed var(--border);
+            padding-bottom: 8px;
+        }
+        .facts-cool-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 20px;
+        }
+        .fact-cool-card {
+            background: var(--fact-card-bg);
+            backdrop-filter: blur(8px);
+            border: 1px solid var(--fact-card-border);
+            border-radius: 28px;
+            padding: 18px 20px;
+            transition: all 0.25s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+            cursor: default;
+            box-shadow: var(--fact-shadow);
+            position: relative;
+            overflow: hidden;
+        }
+        .fact-cool-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: linear-gradient(90deg, var(--accent), #ffaa88, var(--accent));
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .fact-cool-card:hover {
+            transform: translateY(-6px);
+            box-shadow: 0 20px 30px -12px var(--accent-glow);
+            border-color: var(--accent);
+        }
+        .fact-cool-card:hover::before {
+            opacity: 1;
+        }
+        .fact-icon {
+            font-size: 2.2rem;
+            margin-bottom: 12px;
+            display: inline-block;
+            background: var(--btn-bg);
+            width: 50px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 30px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .fact-text {
+            font-size: 1rem;
+            line-height: 1.45;
+            color: var(--text-primary);
+            margin-top: 8px;
+            font-weight: 500;
+        }
+        @keyframes factPop {
+            0% { opacity: 0; transform: scale(0.95); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        .fact-cool-card {
+            animation: factPop 0.3s ease backwards;
+        }
+        .fact-cool-card:nth-child(1) { animation-delay: 0.02s; }
+        .fact-cool-card:nth-child(2) { animation-delay: 0.06s; }
+        .fact-cool-card:nth-child(3) { animation-delay: 0.1s; }
+        .fact-cool-card:nth-child(4) { animation-delay: 0.14s; }
+        .fact-cool-card:nth-child(5) { animation-delay: 0.18s; }
+        .fact-cool-card:nth-child(6) { animation-delay: 0.22s; }
+        .fact-cool-card:nth-child(7) { animation-delay: 0.26s; }
+        .fact-cool-card:nth-child(8) { animation-delay: 0.30s; }
+
+        /* Редактор */
+        .editor-panel {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 20px;
+            align-items: center;
+        }
+        .editor-panel button, .algo-select {
+            background: var(--btn-bg);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            padding: 8px 18px;
+            border-radius: 36px;
+            font-weight: 500;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: 0.1s;
+        }
+        .editor-panel button:hover { background: var(--btn-hover); transform: scale(0.97);}
+        .status {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-left: auto;
+            background: var(--btn-bg);
+            padding: 6px 14px;
+            border-radius: 28px;
+        }
+        .canvas-wrapper {
+            background: var(--canvas-bg);
+            border-radius: 28px;
+            border: 2px solid var(--border);
+            display: inline-block;
+            width: 100%;
+            text-align: center;
+        }
+        canvas {
+            background: var(--canvas-bg);
+            border-radius: 24px;
+            width: 100%;
+            height: auto;
+            cursor: crosshair;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+        }
+        .algo-result {
+            margin-top: 16px;
+            background: var(--btn-bg);
+            padding: 12px 20px;
+            border-radius: 28px;
+            font-family: monospace;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body class="light">
+<div class="app-container">
+    <div class="theme-bar">
+        <button class="theme-btn" data-theme="light">☀️ Светлая</button>
+        <button class="theme-btn" data-theme="dark">🌙 Тёмная</button>
+        <button class="theme-btn" data-theme="cute">🎀 Милая (бантики)</button>
+    </div>
+    <div class="tabs">
+        <button class="tab-btn active" data-tab="theory">📚 Теория (овалы с терминами)</button>
+        <button class="tab-btn" data-tab="editor">✏️ Редактор графов (веса, Дейкстра)</button>
+    </div>
+    <div class="content-pane">
+        <!-- ТЕОРИЯ: КЛИКАБЕЛЬНЫЕ ОВАЛЫ + КРУТЫЕ ФАКТЫ -->
+        <div id="theory-tab" class="tab-content active">
+            <div class="theory-ovals" id="ovalsContainer"></div>
+            <div class="explanation-card" id="explanationBox">
+                <strong>📘 Нажми на любой овал</strong> — здесь появится подробное объяснение термина.
+            </div>
+            
+            <!-- КРУТЫЕ КАРТОЧКИ ФАКТОВ -->
+            <div class="facts-cool-section">
+                <div class="facts-cool-title">
+                    <span>✨</span> Интересные факты о графах <span>✨</span>
+                </div>
+                <div class="facts-cool-grid" id="coolFactsGrid">
+                    <!-- факты генерируются динамически -->
+                </div>
+            </div>
+        </div>
+        
+        <!-- РЕДАКТОР С ВЕСАМИ -->
+        <div id="editor-tab" class="tab-content">
+            <div class="editor-panel">
+                <button id="addVertexBtn">➕ Добавить вершину</button>
+                <button id="addEdgeModeBtn">🔗 Добавить ребро (с весом)</button>
+                <button id="randomGraphBtn">🎲 Случайный граф</button>
+                <button id="clearGraphBtn">🧹 Очистить всё</button>
+                <button id="deleteVertexBtn">🗑️ Удалить вершину</button>
+                <div class="status" id="statusMsg">💡 Клик по полю ➕ вершина</div>
+            </div>
+            <div class="editor-panel">
+                <select id="algoSelect">
+                    <option value="bfs">🌊 BFS (без весов)</option>
+                    <option value="dfs">🌲 DFS (без весов)</option>
+                    <option value="dijkstra">🚀 Дейкстра (кратчайший путь)</option>
+                </select>
+                <select id="startVertexSelect"><option value="">— старт —</option></select>
+                <select id="targetVertexSelect"><option value="">— цель (для Дейкстры) —</option></select>
+                <button id="runAlgoBtn">▶ Запустить алгоритм</button>
+            </div>
+            <div class="canvas-wrapper">
+                <canvas id="graphCanvas" width="1000" height="600" style="width:100%; height:auto; max-width:1000px; aspect-ratio:1000/600"></canvas>
+            </div>
+            <div class="algo-result" id="algoResult">✨ Результат алгоритма появится здесь</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ---------- ВЗВЕШЕННЫЙ МУЛЬТИГРАФ ----------
+    let vertices = [];
+    let edges = [];        // {id, from, to, weight}
+    let nextEdgeId = 1;
+    let nextVertexId = 1;
+    
+    let selectedVertexId = null;
+    let edgeMode = false;
+    let dragVertexId = null;
+    let dragOffsetX = 0, dragOffsetY = 0;
+    
+    let highlightVertices = new Set();
+    let highlightEdges = new Set();
+    let highlightTimeout = null;
+    let currentTheme = 'light';
+    
+    const canvas = document.getElementById('graphCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = 1000; canvas.height = 600;
+    
+    // --- РИСОВАНИЕ БАНТИКА (милая тема) ---
+    function drawBow(ctx, x, y, size = 20) {
+        ctx.save();
+        ctx.translate(x, y);
+        const s = size / 18;
+        ctx.beginPath();
+        ctx.ellipse(-7*s, 0, 8*s, 5*s, -0.3, 0, 2*Math.PI);
+        ctx.fillStyle = '#ff88aa';
+        ctx.fill();
+        ctx.fillStyle = '#ff6b8f';
+        ctx.beginPath();
+        ctx.ellipse(-7*s, 0, 4*s, 2.5*s, -0.3, 0, 2*Math.PI);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(7*s, 0, 8*s, 5*s, 0.3, 0, 2*Math.PI);
+        ctx.fill();
+        ctx.fillStyle = '#ff6b8f';
+        ctx.beginPath();
+        ctx.ellipse(7*s, 0, 4*s, 2.5*s, 0.3, 0, 2*Math.PI);
+        ctx.fill();
+        ctx.fillStyle = '#d4557a';
+        ctx.beginPath();
+        ctx.arc(0, 0, 5*s, 0, 2*Math.PI);
+        ctx.fill();
+        ctx.fillStyle = '#ffe0e8';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.5*s, 0, 2*Math.PI);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-3*s, 4*s);
+        ctx.quadraticCurveTo(-6*s, 8*s, -2*s, 10*s);
+        ctx.lineTo(0, 6*s);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(3*s, 4*s);
+        ctx.quadraticCurveTo(6*s, 8*s, 2*s, 10*s);
+        ctx.lineTo(0, 6*s);
+        ctx.fill();
+        ctx.restore();
+    }
+    
+    function drawDefaultVertex(ctx, x, y, r=18) {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, 2*Math.PI);
+        ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--vertex-fill').trim() || '#f8fafc';
+        ctx.fill();
+        ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--vertex-stroke').trim() || '#1e293b';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+    
+    function drawEdgesWithWeights() {
+        const groups = new Map();
+        for (let edge of edges) {
+            let a = edge.from, b = edge.to;
+            let key = a < b ? `${a},${b}` : `${b},${a}`;
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(edge);
+        }
+        ctx.save();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--edge-color').trim() || '#64748b';
+        ctx.font = "bold 14px monospace";
+        ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-secondary').trim() || '#2c3e50';
+        
+        for (let [key, edgeList] of groups.entries()) {
+            let [uId, vId] = key.split(',').map(Number);
+            let fromV = vertices.find(v => v.id === uId);
+            let toV = vertices.find(v => v.id === vId);
+            if (!fromV || !toV) continue;
+            let count = edgeList.length;
+            if (count === 1) {
+                let e = edgeList[0];
+                ctx.beginPath();
+                ctx.moveTo(fromV.x, fromV.y);
+                ctx.lineTo(toV.x, toV.y);
+                ctx.stroke();
+                let mx = (fromV.x + toV.x)/2, my = (fromV.y + toV.y)/2;
+                ctx.fillText(e.weight, mx-8, my-5);
+                if (highlightEdges.has(e.id)) {
+                    ctx.beginPath();
+                    ctx.moveTo(fromV.x, fromV.y);
+                    ctx.lineTo(toV.x, toV.y);
+                    ctx.strokeStyle = '#ffaa33';
+                    ctx.lineWidth = 4;
+                    ctx.stroke();
+                    ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--edge-color').trim();
+                    ctx.lineWidth = 2.2;
+                }
+            } else {
+                let dx = toV.x - fromV.x;
+                let dy = toV.y - fromV.y;
+                let mx = (fromV.x + toV.x) / 2;
+                let my = (fromV.y + toV.y) / 2;
+                let len = Math.hypot(dx, dy);
+                if (len < 0.1) continue;
+                let perpX = -dy / len;
+                let perpY = dx / len;
+                let offsetStep = 28 / Math.max(1, count-1);
+                let startOffset = - (count-1) * offsetStep / 2;
+                for (let i = 0; i < count; i++) {
+                    let offset = startOffset + i * offsetStep;
+                    let cpX = mx + perpX * offset;
+                    let cpY = my + perpY * offset;
+                    ctx.beginPath();
+                    ctx.moveTo(fromV.x, fromV.y);
+                    ctx.quadraticCurveTo(cpX, cpY, toV.x, toV.y);
+                    ctx.stroke();
+                    let t = 0.5;
+                    let qx = (1-t)*(1-t)*fromV.x + 2*(1-t)*t*cpX + t*t*toV.x;
+                    let qy = (1-t)*(1-t)*fromV.y + 2*(1-t)*t*cpY + t*t*toV.y;
+                    ctx.fillText(edgeList[i].weight, qx-8, qy-5);
+                    if (highlightEdges.has(edgeList[i].id)) {
+                        ctx.beginPath();
+                        ctx.moveTo(fromV.x, fromV.y);
+                        ctx.quadraticCurveTo(cpX, cpY, toV.x, toV.y);
+                        ctx.strokeStyle = '#ffaa33';
+                        ctx.lineWidth = 4;
+                        ctx.stroke();
+                        ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--edge-color').trim();
+                        ctx.lineWidth = 2.2;
+                    }
+                }
+            }
+        }
+        ctx.restore();
+    }
+    
+    function redrawGraph() {
+        if (!ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawEdgesWithWeights();
+        for (let v of vertices) {
+            const isSelected = (selectedVertexId === v.id);
+            if (isSelected) {
+                ctx.save();
+                ctx.beginPath();
+                if (currentTheme === 'cute') {
+                    ctx.arc(v.x, v.y, 24, 0, 2*Math.PI);
+                    ctx.strokeStyle = '#f5a97f';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                } else {
+                    ctx.arc(v.x, v.y, 23, 0, 2*Math.PI);
+                    ctx.strokeStyle = '#f97316';
+                    ctx.lineWidth = 3.5;
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+            if (highlightVertices.has(v.id)) {
+                ctx.save();
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = '#ffaa55';
+                if (currentTheme === 'cute') {
+                    drawBow(ctx, v.x, v.y, 28);
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(v.x, v.y, 22, 0, 2*Math.PI);
+                    ctx.fillStyle = '#facc15';
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+            if (currentTheme === 'cute') {
+                drawBow(ctx, v.x, v.y, 22);
+                ctx.fillStyle = '#b13e6b';
+                ctx.font = 'bold 16px "Quicksand"';
+                ctx.fillText(v.id, v.x-8, v.y-14);
+            } else {
+                drawDefaultVertex(ctx, v.x, v.y, 18);
+                ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-primary').trim() || '#1e293b';
+                ctx.font = 'bold 15px "Segoe UI"';
+                ctx.fillText(v.id, v.x-7, v.y+6);
+            }
+        }
+        if (edgeMode) {
+            ctx.font = 'bold 16px monospace';
+            ctx.fillStyle = '#ff8c42';
+            ctx.fillText("🔗 Режим добавления ребра: кликни по первой вершине, затем по второй (введи вес)", 25, 45);
+        }
+    }
+    
+    function addVertexAt(x, y) {
+        let id = nextVertexId++;
+        vertices.push({ id, x, y });
+        updateSelects();
+        redrawGraph();
+        return id;
+    }
+    
+    function addVertexRandomPos() {
+        let x = 100 + Math.random() * (canvas.width - 200);
+        let y = 80 + Math.random() * (canvas.height - 160);
+        addVertexAt(x, y);
+        setStatus(`✨ Вершина ${nextVertexId-1} добавлена`);
+    }
+    
+    function removeVertex(id) {
+        vertices = vertices.filter(v => v.id !== id);
+        edges = edges.filter(e => e.from !== id && e.to !== id);
+        if (selectedVertexId === id) selectedVertexId = null;
+        updateSelects();
+        redrawGraph();
+    }
+    
+    function addEdge(from, to, weight) {
+        if (from === to) return false;
+        edges.push({ id: nextEdgeId++, from, to, weight });
+        redrawGraph();
+        return true;
+    }
+    
+    function clearGraph() {
+        vertices = [];
+        edges = [];
+        nextVertexId = 1;
+        nextEdgeId = 1;
+        selectedVertexId = null;
+        edgeMode = false;
+        highlightVertices.clear();
+        highlightEdges.clear();
+        updateSelects();
+        redrawGraph();
+        setStatus("✨ Граф очищен");
+    }
+    
+    function generateRandomGraph() {
+        clearGraph();
+        const numVertices = Math.floor(Math.random() * 6) + 4;
+        for (let i = 0; i < numVertices; i++) {
+            let x = 80 + Math.random() * (canvas.width - 160);
+            let y = 70 + Math.random() * (canvas.height - 140);
+            addVertexAt(x, y);
+        }
+        const ids = vertices.map(v => v.id);
+        for (let i = 0; i < ids.length; i++) {
+            for (let j = i+1; j < ids.length; j++) {
+                if (Math.random() < 0.4) {
+                    let w = Math.floor(Math.random() * 9) + 1;
+                    addEdge(ids[i], ids[j], w);
+                }
+            }
+        }
+        setStatus(`🎲 Случайный граф: ${vertices.length} вершин, ${edges.length} рёбер, веса 1-9`);
+    }
+    
+    function findVertexAt(clickX, clickY) {
+        for (let v of vertices) {
+            let dx = v.x - clickX, dy = v.y - clickY;
+            let radius = (currentTheme === 'cute') ? 24 : 22;
+            if (Math.hypot(dx, dy) < radius) return v;
+        }
+        return null;
+    }
+    
+    function updateSelects() {
+        const startSel = document.getElementById('startVertexSelect');
+        const targetSel = document.getElementById('targetVertexSelect');
+        startSel.innerHTML = '<option value="">— старт —</option>';
+        targetSel.innerHTML = '<option value="">— цель —</option>';
+        vertices.slice().sort((a,b)=>a.id-b.id).forEach(v => {
+            let opt1 = document.createElement('option');
+            opt1.value = v.id; opt1.textContent = `Вершина ${v.id}`;
+            startSel.appendChild(opt1);
+            let opt2 = document.createElement('option');
+            opt2.value = v.id; opt2.textContent = `Вершина ${v.id}`;
+            targetSel.appendChild(opt2);
+        });
+    }
+    
+    function dijkstra(startId, targetId) {
+        const dist = new Map();
+        const prev = new Map();
+        const prevEdge = new Map();
+        const unvisited = new Set(vertices.map(v => v.id));
+        for (let v of vertices) dist.set(v.id, Infinity);
+        dist.set(startId, 0);
+        while (unvisited.size) {
+            let current = null;
+            let minDist = Infinity;
+            for (let u of unvisited) {
+                if (dist.get(u) < minDist) { minDist = dist.get(u); current = u; }
+            }
+            if (current === null || minDist === Infinity) break;
+            if (current === targetId) break;
+            unvisited.delete(current);
+            const adj = edges.filter(e => e.from === current || e.to === current);
+            for (let e of adj) {
+                let neighbor = e.from === current ? e.to : e.from;
+                if (!unvisited.has(neighbor)) continue;
+                let newDist = dist.get(current) + e.weight;
+                if (newDist < dist.get(neighbor)) {
+                    dist.set(neighbor, newDist);
+                    prev.set(neighbor, current);
+                    prevEdge.set(neighbor, e.id);
+                }
+            }
+        }
+        if (dist.get(targetId) === Infinity) return { path: [], pathEdges: [], distance: Infinity };
+        let path = [];
+        let pathEdges = [];
+        let cur = targetId;
+        while (cur !== startId) {
+            path.unshift(cur);
+            let p = prev.get(cur);
+            if (!p) break;
+            let eid = prevEdge.get(cur);
+            pathEdges.unshift(eid);
+            cur = p;
+        }
+        path.unshift(startId);
+        return { path, pathEdges, distance: dist.get(targetId) };
+    }
+    
+    function runUnweightedAlgo(startId, algoType) {
+        const adj = new Map();
+        vertices.forEach(v => adj.set(v.id, []));
+        for (let e of edges) {
+            adj.get(e.from).push(e.to);
+            adj.get(e.to).push(e.from);
+        }
+        const visited = new Set();
+        const order = [];
+        if (algoType === 'bfs') {
+            let q = [startId];
+            visited.add(startId);
+            while (q.length) {
+                let cur = q.shift();
+                order.push(cur);
+                for (let nb of adj.get(cur)) if (!visited.has(nb)) { visited.add(nb); q.push(nb); }
+            }
+        } else {
+            function dfs(node) {
+                visited.add(node);
+                order.push(node);
+                for (let nb of adj.get(node)) if (!visited.has(nb)) dfs(nb);
+            }
+            dfs(startId);
+        }
+        return order;
+    }
+    
+    function highlightPath(pathVertices, pathEdgesIds) {
+        if (highlightTimeout) clearTimeout(highlightTimeout);
+        highlightVertices.clear();
+        highlightEdges.clear();
+        for (let vid of pathVertices) highlightVertices.add(vid);
+        for (let eid of pathEdgesIds) highlightEdges.add(eid);
+        redrawGraph();
+        highlightTimeout = setTimeout(() => {
+            highlightVertices.clear();
+            highlightEdges.clear();
+            redrawGraph();
+        }, 3500);
+    }
+    
+    let isDragging = false;
+    function onMouseDown(e) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        let mx = (e.clientX - rect.left) * scaleX;
+        let my = (e.clientY - rect.top) * scaleY;
+        const v = findVertexAt(mx, my);
+        if (v) {
+            if (edgeMode) {
+                if (selectedVertexId === null) {
+                    selectedVertexId = v.id;
+                    setStatus(`🔗 Выбрана вершина ${v.id}, теперь кликни по второй`);
+                    redrawGraph();
+                } else {
+                    let weight = prompt("Введите вес ребра (целое число от 1 до 20)", "1");
+                    let w = parseInt(weight);
+                    if (isNaN(w) || w < 1) w = 1;
+                    if (w > 20) w = 20;
+                    addEdge(selectedVertexId, v.id, w);
+                    setStatus(`➕ Ребро ${selectedVertexId}–${v.id} вес ${w}`);
+                    selectedVertexId = null;
+                    edgeMode = false;
+                    redrawGraph();
+                }
+                return;
+            }
+            selectedVertexId = v.id;
+            setStatus(`Выбрана вершина ${v.id}`);
+            redrawGraph();
+            isDragging = true;
+            dragVertexId = v.id;
+            dragOffsetX = v.x - mx;
+            dragOffsetY = v.y - my;
+        } else {
+            if (!edgeMode) {
+                addVertexAt(mx, my);
+                setStatus(`✨ Вершина ${nextVertexId-1}`);
+            } else {
+                setStatus("🔘 Режим ребра: сначала выбери первую вершину");
+            }
+            selectedVertexId = null;
+            redrawGraph();
+        }
+    }
+    function onMouseMove(e) {
+        if (!isDragging || dragVertexId === null) return;
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        let mx = (e.clientX - rect.left) * scaleX;
+        let my = (e.clientY - rect.top) * scaleY;
+        let vert = vertices.find(v => v.id === dragVertexId);
+        if (vert) {
+            vert.x = Math.min(Math.max(mx + dragOffsetX, 25), canvas.width-25);
+            vert.y = Math.min(Math.max(my + dragOffsetY, 25), canvas.height-25);
+            redrawGraph();
+        }
+    }
+    function onMouseUp() { isDragging = false; dragVertexId = null; }
+    canvas.addEventListener('mousedown', onMouseDown);
+    canvas.addEventListener('mousemove', onMouseMove);
+    canvas.addEventListener('mouseup', onMouseUp);
+    
+    function setStatus(msg) {
+        let span = document.getElementById('statusMsg');
+        if (span) span.innerText = msg;
+        setTimeout(() => {
+            if (document.getElementById('statusMsg')?.innerText === msg)
+                document.getElementById('statusMsg').innerText = '💡 Клик по полю ➕ вершина';
+        }, 2500);
+    }
+    
+    document.getElementById('addVertexBtn').onclick = () => addVertexRandomPos();
+    document.getElementById('addEdgeModeBtn').onclick = () => { edgeMode = !edgeMode; selectedVertexId = null; setStatus(edgeMode ? "🔗 Режим добавления ребра" : "Режим выключен"); redrawGraph(); };
+    document.getElementById('randomGraphBtn').onclick = () => generateRandomGraph();
+    document.getElementById('clearGraphBtn').onclick = () => clearGraph();
+    document.getElementById('deleteVertexBtn').onclick = () => { if (selectedVertexId !== null) { removeVertex(selectedVertexId); setStatus("Вершина удалена"); selectedVertexId = null; } else setStatus("Выбери вершину (клик)"); };
+    document.getElementById('runAlgoBtn').onclick = () => {
+        let start = parseInt(document.getElementById('startVertexSelect').value);
+        let algo = document.getElementById('algoSelect').value;
+        if (isNaN(start)) { setStatus("Выберите стартовую вершину"); return; }
+        if (algo === 'dijkstra') {
+            let target = parseInt(document.getElementById('targetVertexSelect').value);
+            if (isNaN(target)) { setStatus("Для Дейкстры выберите целевую вершину"); return; }
+            let res = dijkstra(start, target);
+            if (res.distance === Infinity) {
+                document.getElementById('algoResult').innerHTML = `⚠️ Путь между ${start} и ${target} не найден.`;
+                highlightPath([], []);
+            } else {
+                document.getElementById('algoResult').innerHTML = `🚀 Дейкстра: ${res.path.join(' → ')} | Суммарный вес = ${res.distance}`;
+                highlightPath(res.path, res.pathEdges);
+            }
+        } else {
+            let order = runUnweightedAlgo(start, algo);
+            let name = algo === 'bfs' ? 'BFS (обход в ширину)' : 'DFS (обход в глубину)';
+            document.getElementById('algoResult').innerHTML = `🌀 ${name}: ${order.join(' → ')} (веса игнорируются)`;
+            highlightPath(order, []);
+        }
+    };
+    
+    // ---------- ТЕОРИЯ: ОДИНАКОВЫЙ НАБОР ТЕРМИНОВ ДЛЯ ВСЕХ ТЕМ (адаптированные объяснения) ----------
+    // Базовый список терминов (11 штук)
+    const commonTerms = [
+        "Граф", "Вершина", "Ребро", "Вес ребра", "Степень вершины",
+        "Путь", "Цикл", "Дерево", "BFS", "DFS", "Алгоритм Дейкстры"
+    ];
+    
+    // Объяснения в зависимости от темы
+    const explanations = {
+        light: {
+            "Граф": "Граф — это пара (V, E), где V — множество вершин, E — множество рёбер. Используется для моделирования связей между объектами.",
+            "Вершина": "Узел графа. Может обозначать город, человека, компьютер. В редакторе создаются кликом мыши.",
+            "Ребро": "Соединяет две вершины. В нашем редакторе поддерживаются мультиребра (несколько рёбер между парой) и веса.",
+            "Вес ребра": "Число, приписанное ребру. Означает стоимость, расстояние или пропускную способность. Алгоритм Дейкстры использует веса.",
+            "Степень вершины": "Количество рёбер, инцидентных вершине. В мультиграфе каждое ребро считается отдельно.",
+            "Путь": "Последовательность вершин, соединённых рёбрами. Длина пути — сумма весов (или количество рёбер).",
+            "Цикл": "Путь, начало и конец которого совпадают, остальные вершины различны.",
+            "Дерево": "Связный граф без циклов. Имеет ровно |V|-1 ребро.",
+            "BFS": "Поиск в ширину — обходит граф по слоям, находит кратчайшие пути в невзвешенных графах.",
+            "DFS": "Поиск в глубину — рекурсивно идёт вглубь, полезен для поиска компонент связности.",
+            "Алгоритм Дейкстры": "Находит кратчайшие пути от одной вершины до всех остальных во взвешенном графе с неотрицательными весами."
+        },
+        dark: {
+            "Граф": "G = (V, E) — математическая структура. Неориентированные рёбра — неупорядоченные пары.",
+            "Вершина": "Базовый элемент графа. Степень — количество инцидентных рёбер.",
+            "Ребро": "Связь между двумя вершинами. Взвешенное ребро имеет числовую характеристику.",
+            "Вес ребра": "Числовая метка ребра: расстояние, время, стоимость. Дейкстра оптимизирует сумму весов.",
+            "Степень вершины": "Количество рёбер, инцидентных вершине. В мультиграфе каждое ребро учитывается.",
+            "Путь": "Последовательность вершин без повторений. Длина может быть взвешенной или невзвешенной.",
+            "Цикл": "Замкнутый путь, где первая и последняя вершины совпадают.",
+            "Дерево": "Связный ациклический граф. Любое дерево имеет на одно ребро меньше, чем вершин.",
+            "BFS": "Обход в ширину (очередь). Находит кратчайшие пути в невзвешенных графах.",
+            "DFS": "Обход в глубину (стек/рекурсия). Используется для топологической сортировки.",
+            "Алгоритм Дейкстры": "Жадный алгоритм для поиска кратчайших путей. Работает за O((V+E) log V)."
+        },
+        cute: {
+            "Граф": "Это компания друзей-бантиков, соединённых ниточками симпатии! 🎀",
+            "Вершина": "Маленький бантик. У каждого бантика есть номер, чтобы его не потерять.",
+            "Ребро": "Ниточка дружбы. Если у ниточки есть вес — это «сила дружбы». Чем больше число, тем крепче дружба!",
+            "Вес ребра": "Сладость дружбы от 1 до 20. Чем больше, тем вкуснее путь!",
+            "Степень вершины": "Сколько у бантика друзей (ниточек). Если много — бантик очень популярен.",
+            "Путь": "Маршрут от одного бантика к другому по ниточкам. Дейкстра ищет самый сладкий путь (с наименьшим весом)!",
+            "Цикл": "Круговая дружба: можно вернуться к тому же бантику, не проходя дважды по одной ниточке.",
+            "Дерево": "Бантики, растущие как веточки: нет петелек, все связаны, ровно столько ниточек, сколько бантиков минус один.",
+            "BFS": "Поиск в ширину — спрашиваем у всех соседей, потом у соседей соседей. Находит кратчайший путь по количеству ниточек.",
+            "DFS": "Поиск в глубину — идём по одной ниточке до упора, потом возвращаемся. Любит лабиринты!",
+            "Алгоритм Дейкстры": "Самый умный алгоритм: находит путь с наименьшей суммой весов. Показывает, к какому бантику идти самым лёгким маршрутом ✨"
+        }
+    };
+    
+    const awesomeFacts = [
+        { icon: "🧩", text: "Теорема о рукопожатиях: сумма степеней вершин = 2·|E|. Каждое рукопожатие считает два раза!" },
+        { icon: "🌉", text: "Задача о кёнигсбергских мостах (1736) — начало теории графов, решил Эйлер." },
+        { icon: "📱", text: "Facebook — гигантский граф дружбы с миллиардами вершин и рёбер." },
+        { icon: "🌈", text: "Теорема о четырёх красках: любую карту можно раскрасить 4 цветами, чтобы соседние области не совпадали." },
+        { icon: "🕸️", text: "PageRank (Google) основан на анализе ориентированного графа ссылок между веб-страницами." },
+        { icon: "🎀", text: "В милой теме вершины — это бантики! Каждый бантик нарисован с любовью." },
+        { icon: "🧬", text: "Графы используют в биоинформатике для сборки генома из фрагментов ДНК." },
+        { icon: "⚡️", text: "Алгоритм Дейкстры работает за O((V+E) log V) и находит кратчайшие пути." }
+    ];
+    
+    function buildCoolFacts() {
+        const grid = document.getElementById('coolFactsGrid');
+        if (!grid) return;
+        grid.innerHTML = '';
+        awesomeFacts.forEach((fact, idx) => {
+            const card = document.createElement('div');
+            card.className = 'fact-cool-card';
+            card.style.animationDelay = `${idx * 0.03}s`;
+            card.innerHTML = `
+                <div class="fact-icon">${fact.icon}</div>
+                <div class="fact-text">${fact.text}</div>
+            `;
+            grid.appendChild(card);
+        });
+    }
+    
+    function buildOvals(theme) {
+        const container = document.getElementById('ovalsContainer');
+        if (!container) return;
+        container.innerHTML = '';
+        commonTerms.forEach(term => {
+            const oval = document.createElement('div');
+            oval.className = 'oval-term';
+            oval.textContent = term;
+            oval.addEventListener('click', () => {
+                const explainBox = document.getElementById('explanationBox');
+                const explanation = explanations[theme]?.[term] || explanations.light[term];
+                if (explainBox && explanation) {
+                    explainBox.innerHTML = `<strong>📖 ${term}</strong><br>${explanation}`;
+                }
+            });
+            container.appendChild(oval);
+        });
+    }
+    
+    function setTheme(theme) {
+        currentTheme = theme;
+        document.body.className = theme;
+        buildOvals(theme);
+        redrawGraph();
+        localStorage.setItem('graphTheme', theme);
+        const explainBox = document.getElementById('explanationBox');
+        if (explainBox) explainBox.innerHTML = `<strong>📘 Нажми на любой овал</strong> — здесь появится подробное объяснение термина.`;
+    }
+    
+    function initDemoGraph() {
+        vertices = [
+            { id: 1, x: 180, y: 200 }, { id: 2, x: 420, y: 150 }, { id: 3, x: 700, y: 220 },
+            { id: 4, x: 320, y: 400 }, { id: 5, x: 580, y: 480 }, { id: 6, x: 120, y: 480 }
+        ];
+        edges = [];
+        edges.push({ id: nextEdgeId++, from: 1, to: 2, weight: 3 });
+        edges.push({ id: nextEdgeId++, from: 1, to: 2, weight: 5 });
+        edges.push({ id: nextEdgeId++, from: 2, to: 3, weight: 2 });
+        edges.push({ id: nextEdgeId++, from: 1, to: 4, weight: 4 });
+        edges.push({ id: nextEdgeId++, from: 4, to: 5, weight: 1 });
+        edges.push({ id: nextEdgeId++, from: 3, to: 5, weight: 6 });
+        edges.push({ id: nextEdgeId++, from: 2, to: 4, weight: 2 });
+        edges.push({ id: nextEdgeId++, from: 4, to: 6, weight: 3 });
+        edges.push({ id: nextEdgeId++, from: 6, to: 1, weight: 7 });
+        nextVertexId = 7;
+        updateSelects();
+        redrawGraph();
+    }
+    
+    initDemoGraph();
+    buildCoolFacts();
+    setTheme('light');
+    
+    document.querySelectorAll('.theme-btn').forEach(btn => {
+        btn.addEventListener('click', () => setTheme(btn.dataset.theme));
+    });
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const tabId = btn.dataset.tab;
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.getElementById(`${tabId}-tab`).classList.add('active');
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            if (tabId === 'editor') redrawGraph();
+        });
+    });
+    
+    const savedTheme = localStorage.getItem('graphTheme');
+    if (savedTheme && ['light','dark','cute'].includes(savedTheme)) setTheme(savedTheme);
+</script>
+</body>
+</html>
